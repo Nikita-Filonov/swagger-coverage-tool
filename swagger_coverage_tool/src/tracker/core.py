@@ -1,6 +1,6 @@
 import functools
 import inspect
-from typing import Callable
+from typing import Callable, ParamSpec, Protocol, TypeVar
 from urllib.parse import urlparse, parse_qs
 
 import httpx
@@ -14,6 +14,13 @@ from swagger_coverage_tool.src.tracker.models import EndpointCoverage
 from swagger_coverage_tool.src.tracker.storage import SwaggerCoverageTrackerStorage
 
 logger = get_logger("SWAGGER_COVERAGE_TRACKER")
+
+P = ParamSpec("P")
+R = TypeVar("R")
+
+
+class CoverageDecorator(Protocol[R]):
+    def __call__(self, func: Callable[P, R]) -> Callable[P, R]: ...
 
 
 class SwaggerCoverageTracker:
@@ -68,12 +75,12 @@ class SwaggerCoverageTracker:
         except Exception as error:
             logger.error(f"Unable to build endpoint coverage for HTTPX: {error}")
 
-    def track_coverage_httpx(self, endpoint: str):
-        def wrapper(func: Callable[..., httpx.Response]):
+    def track_coverage_httpx(self, endpoint: str) -> CoverageDecorator[httpx.Response]:
+        def wrapper(func: Callable[P, httpx.Response]) -> Callable[P, httpx.Response]:
             signature = inspect.signature(func)
 
             @functools.wraps(func)
-            def inner(*args, **kwargs):
+            def inner(*args: P.args, **kwargs: P.kwargs) -> httpx.Response:
                 response = func(*args, **kwargs)
 
                 if coverage := self.build_endpoint_coverage_for_httpx(endpoint, response):
@@ -81,17 +88,17 @@ class SwaggerCoverageTracker:
 
                 return response
 
-            inner.__signature__ = signature
+            inner.__signature__ = signature  # type: ignore[attr-defined]
             return inner
 
         return wrapper
 
-    def track_coverage_requests(self, endpoint: str):
-        def wrapper(func: Callable[..., requests.Response]):
+    def track_coverage_requests(self, endpoint: str) -> CoverageDecorator[requests.Response]:
+        def wrapper(func: Callable[P, requests.Response]) -> Callable[P, requests.Response]:
             signature = inspect.signature(func)
 
             @functools.wraps(func)
-            def inner(*args, **kwargs):
+            def inner(*args: P.args, **kwargs: P.kwargs) -> requests.Response:
                 response = func(*args, **kwargs)
 
                 if coverage := self.build_endpoint_coverage_for_requests(endpoint, response):
@@ -99,7 +106,7 @@ class SwaggerCoverageTracker:
 
                 return response
 
-            inner.__signature__ = signature
+            inner.__signature__ = signature  # type: ignore[attr-defined]
             return inner
 
         return wrapper
