@@ -1,3 +1,5 @@
+import inspect
+
 import httpx
 import pytest
 import requests
@@ -126,3 +128,23 @@ def test_track_coverage_requests_calls_storage_save(
     response = send_request()
     assert response is requests_response
     assert called.get("saved")
+
+
+def test_decorators_preserve_runtime_signatures(
+        coverage_tracker: SwaggerCoverageTracker,
+        httpx_response: httpx.Response,
+        requests_response: requests.Response,
+):
+    def fetch(user_id: int, *, active: bool = False) -> httpx.Response:
+        return httpx_response
+
+    def send_request(user_id: int) -> requests.Response:
+        return requests_response
+
+    wrapped_fetch = coverage_tracker.track_coverage_httpx("get_users")(fetch)
+    wrapped_send = coverage_tracker.track_coverage_requests("get_users")(send_request)
+
+    assert inspect.signature(wrapped_fetch) == inspect.signature(fetch)
+    assert inspect.signature(wrapped_send) == inspect.signature(send_request)
+    assert getattr(wrapped_fetch, "__signature__") == inspect.signature(fetch)
+    assert getattr(wrapped_send, "__signature__") == inspect.signature(send_request)
